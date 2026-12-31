@@ -235,14 +235,14 @@ export default function NewYearExperience() {
         </h1>
 
         <h2 className="mt-10 animate-fade-up font-display text-2xl font-semibold text-slate-100 [animation-delay:600ms] sm:text-4xl">
-          May this year sparkle with joy,
-          <br className="hidden sm:block" /> shine with hope, and burst with
-          happiness.
+          This message is from{' '}
+          <span className="gold-text">Ayush</span>
+          <br className="hidden sm:block" /> wishing you a very Happy New Year! 🎉
         </h2>
 
         <p className="mt-8 max-w-xl animate-fade-up text-base leading-relaxed text-slate-400 [animation-delay:800ms] sm:text-lg">
-          Every ending is a new beginning. Here is to fresh starts, big dreams,
-          and beautiful moments waiting for you in the year ahead.
+          May this new year bring you endless joy, success, and all the
+          happiness you truly deserve. Here's to a spectacular 2027 ahead!
         </p>
 
         <div className="mt-14 flex animate-fade-up items-center gap-6 [animation-delay:1000ms]">
