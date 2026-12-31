@@ -236,10 +236,8 @@ export default function NewYearExperience() {
 
         <h2 className="mt-10 animate-fade-up font-display text-2xl font-semibold text-slate-100 [animation-delay:600ms] sm:text-4xl">
           This message is from{' '}
-          <span className="gold-text">Ayush</span>
-          <br className="hidden sm:block" /> wishing{' '}
           <span className="gold-text">Dr Brijesh Singh Bablu</span>
-          <br className="hidden sm:block" /> a very Happy New Year! 🎉
+          <br className="hidden sm:block" /> wishing you a very Happy New Year! 🎉
         </h2>
 
         <p className="mt-8 max-w-xl animate-fade-up text-base leading-relaxed text-slate-400 [animation-delay:800ms] sm:text-lg">
