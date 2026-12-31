@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Moon, Star } from 'lucide-react';
 import Fireworks from '@/components/Fireworks';
 import Confetti from '@/components/Confetti';
@@ -9,10 +9,95 @@ type Phase = 'countdown' | 'celebrate';
 
 const COUNTDOWN_FROM = 5;
 
+// ---------------------------------------------------------------------------
+// Audio hook
+// ---------------------------------------------------------------------------
+function useRocketAudio(active: boolean) {
+  const musicRef = useRef<HTMLAudioElement | null>(null);
+  const whooshRef = useRef<HTMLAudioElement | null>(null);
+  const startedRef = useRef(false);
+
+  // Initialise audio elements once on mount
+  useEffect(() => {
+    const music = new Audio('/rocketmusic.mp3');
+    music.loop = true;
+    music.volume = 0.35; // ambient — lower so it doesn't overpower
+    musicRef.current = music;
+
+    const whoosh = new Audio('/rocketwhoosh.mp3');
+    whoosh.loop = false;
+    whoosh.volume = 0.75; // each launch should feel punchy
+    whooshRef.current = whoosh;
+
+    return () => {
+      music.pause();
+      whoosh.pause();
+    };
+  }, []);
+
+  // Start / stop ambient music when phase switches to celebrate
+  useEffect(() => {
+    const music = musicRef.current;
+    if (!music) return;
+
+    if (active) {
+      // Browsers block autoplay — start on first user gesture instead
+      const startMusic = () => {
+        if (startedRef.current) return;
+        startedRef.current = true;
+        music.play().catch(() => {});
+        document.removeEventListener('click', startMusic);
+        document.removeEventListener('keydown', startMusic);
+        document.removeEventListener('touchstart', startMusic);
+      };
+
+      // Try immediately (works if already had user interaction)
+      music.play().then(() => {
+        startedRef.current = true;
+      }).catch(() => {
+        // Fall back to next user gesture
+        document.addEventListener('click', startMusic);
+        document.addEventListener('keydown', startMusic);
+        document.addEventListener('touchstart', startMusic);
+      });
+
+      return () => {
+        document.removeEventListener('click', startMusic);
+        document.removeEventListener('keydown', startMusic);
+        document.removeEventListener('touchstart', startMusic);
+      };
+    } else {
+      music.pause();
+      music.currentTime = 0;
+      startedRef.current = false;
+    }
+  }, [active]);
+
+  // Callback fired by Fireworks each time a rocket launches
+  const playWhoosh = useCallback(() => {
+    const whoosh = whooshRef.current;
+    if (!whoosh) return;
+    // Clone the audio so overlapping launches each get their own whoosh
+    const clone = whoosh.cloneNode() as HTMLAudioElement;
+    clone.volume = whoosh.volume * (0.75 + Math.random() * 0.25); // slight random variance
+    clone.playbackRate = 0.9 + Math.random() * 0.25;              // subtle pitch shift
+    clone.play().catch(() => {});
+    // Clean up after playback ends
+    clone.addEventListener('ended', () => clone.remove(), { once: true });
+  }, []);
+
+  return { playWhoosh };
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
 export default function NewYearExperience() {
   const [phase, setPhase] = useState<Phase>('countdown');
   const [count, setCount] = useState(COUNTDOWN_FROM);
   const [mounted, setMounted] = useState(false);
+
+  const { playWhoosh } = useRocketAudio(phase === 'celebrate');
 
   useEffect(() => {
     setMounted(true);
@@ -60,7 +145,7 @@ export default function NewYearExperience() {
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#05060f]">
       <StarField />
-      <Fireworks />
+      <Fireworks onRocketLaunch={playWhoosh} />
       <Confetti />
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center px-6 py-20 text-center">
@@ -105,6 +190,9 @@ export default function NewYearExperience() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// StarField
+// ---------------------------------------------------------------------------
 function StarField() {
   const stars = useMemo(
     () =>

@@ -35,8 +35,18 @@ function randomHex() {
   return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
-export default function Fireworks({ intensity = 1 }: { intensity?: number }) {
+export default function Fireworks({
+  intensity = 1,
+  onRocketLaunch,
+}: {
+  intensity?: number;
+  onRocketLaunch?: () => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onRocketLaunchRef = useRef(onRocketLaunch);
+  useEffect(() => {
+    onRocketLaunchRef.current = onRocketLaunch;
+  }, [onRocketLaunch]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -59,6 +69,8 @@ export default function Fireworks({ intensity = 1 }: { intensity?: number }) {
         targetY: height * (0.12 + Math.random() * 0.3),
         color: randomHex(),
       });
+      // Notify parent so whoosh sound can play
+      onRocketLaunchRef.current?.();
     };
 
     const explode = (x: number, y: number, color: string) => {
@@ -132,14 +144,11 @@ export default function Fireworks({ intensity = 1 }: { intensity?: number }) {
       raf = requestAnimationFrame(tick);
     };
 
-    const initialBurst = window.setTimeout(
-      () => {
-        explode(width * 0.5, height * 0.3, '#fbbf24');
-        explode(width * 0.28, height * 0.42, '#f43f5e');
-        explode(width * 0.72, height * 0.38, '#22d3ee');
-      },
-      250
-    );
+    const initialBurst = window.setTimeout(() => {
+      explode(width * 0.5, height * 0.3, '#fbbf24');
+      explode(width * 0.28, height * 0.42, '#f43f5e');
+      explode(width * 0.72, height * 0.38, '#22d3ee');
+    }, 250);
 
     const onResize = () => {
       width = canvas.width = window.innerWidth;
