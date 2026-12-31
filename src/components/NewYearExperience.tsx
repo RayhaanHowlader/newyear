@@ -60,30 +60,38 @@ function useRocketAudio() {
     clone.addEventListener('ended', () => clone.remove(), { once: true });
   }, []);
 
-  // Schedule the alternating sequence on unlock
+  // Play the alternating sequence: each sound plays fully before the next starts
   const runSequence = useCallback(() => {
     const total = 10 + Math.floor(Math.random() * 11); // 10–20 total plays
-    // Stagger each play by 1.2 s so they overlap in a wave
-    const GAP_MS = 1200;
+    let index = 0;
 
-    for (let i = 0; i < total; i++) {
-      const isMusic = i % 2 === 0; // even → rocketmusic, odd → rocketwhoosh
-      const t = setTimeout(() => {
-        if (mutedRef.current) return;
-        const src = isMusic ? musicRef.current : whooshRef.current;
-        if (!src) return;
-        const vol  = isMusic
-          ? 0.38 + Math.random() * 0.14
-          : 0.70 + Math.random() * 0.25;
-        const rate = isMusic
-          ? 0.94 + Math.random() * 0.12
-          : 0.86 + Math.random() * 0.30;
-        fireClone(src, vol, rate);
-      }, i * GAP_MS);
+    const playNext = () => {
+      if (index >= total || mutedRef.current) return;
 
-      timersRef.current.push(t);
-    }
-  }, [fireClone]);
+      const isMusic = index % 2 === 0; // even → rocketmusic, odd → rocketwhoosh
+      const src = isMusic ? musicRef.current : whooshRef.current;
+      if (!src) { index++; playNext(); return; }
+
+      const clone = src.cloneNode() as HTMLAudioElement;
+      clone.volume = isMusic
+        ? 0.42 + Math.random() * 0.12
+        : 0.75 + Math.random() * 0.20;
+      clone.playbackRate = isMusic
+        ? 0.95 + Math.random() * 0.10
+        : 0.88 + Math.random() * 0.24;
+
+      clone.play().catch(() => { index++; playNext(); });
+
+      // Wait for full playback to finish, then play next
+      clone.addEventListener('ended', () => {
+        clone.remove();
+        index++;
+        playNext();
+      }, { once: true });
+    };
+
+    playNext();
+  }, []);
 
   const unlockAudio = useCallback(() => {
     if (audioUnlocked) return;
