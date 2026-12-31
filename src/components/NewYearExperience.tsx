@@ -77,7 +77,7 @@ export default function NewYearExperience() {
         </p>
 
         <h1 className="gold-text animate-fade-up mt-4 font-display text-7xl font-bold leading-tight [animation-delay:400ms] sm:text-9xl">
-          2026
+          2027
         </h1>
 
         <h2 className="mt-10 animate-fade-up font-display text-2xl font-semibold text-slate-100 [animation-delay:600ms] sm:text-4xl">

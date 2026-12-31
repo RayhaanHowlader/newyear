@@ -15,7 +15,7 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: 'Happy New Year 2026',
+  title: 'Happy New Year 2027',
   description: 'A beautiful animated New Year wish just for you.',
 };
 
