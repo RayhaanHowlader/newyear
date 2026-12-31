@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Moon, Star } from 'lucide-react';
+import { Sparkles, Moon, Volume2, VolumeX } from 'lucide-react';
 import Fireworks from '@/components/Fireworks';
 import Confetti from '@/components/Confetti';
 
@@ -11,82 +11,101 @@ const COUNTDOWN_FROM = 5;
 
 // ---------------------------------------------------------------------------
 // Audio hook
+// Behaviour:
+//   - On unlock: fires 10–20 alternating plays of rocketmusic / rocketwhoosh
+//     with a short staggered delay between each so they overlap naturally.
+//   - Both tracks play simultaneously at any given moment (not sequential).
+//   - On each fireworks rocket launch: an extra rocketwhoosh fires too.
 // ---------------------------------------------------------------------------
-function useRocketAudio(active: boolean) {
-  const musicRef = useRef<HTMLAudioElement | null>(null);
+function useRocketAudio() {
+  const musicRef  = useRef<HTMLAudioElement | null>(null);
   const whooshRef = useRef<HTMLAudioElement | null>(null);
-  const startedRef = useRef(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const mutedRef  = useRef(false);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  // Initialise audio elements once on mount
   useEffect(() => {
-    const music = new Audio('/rocketmusic.mp3');
-    music.loop = true;
-    music.volume = 0.35; // ambient — lower so it doesn't overpower
+    const music  = new Audio('/rocketmusic.mp3');
+    music.loop   = false;
+    music.volume = 0.45;
     musicRef.current = music;
 
-    const whoosh = new Audio('/rocketwhoosh.mp3');
-    whoosh.loop = false;
-    whoosh.volume = 0.75; // each launch should feel punchy
+    const whoosh  = new Audio('/rocketwhoosh.mp3');
+    whoosh.loop   = false;
+    whoosh.volume = 0.85;
     whooshRef.current = whoosh;
+
+    music.load();
+    whoosh.load();
 
     return () => {
       music.pause();
       whoosh.pause();
+      timersRef.current.forEach(clearTimeout);
     };
   }, []);
 
-  // Start / stop ambient music when phase switches to celebrate
   useEffect(() => {
-    const music = musicRef.current;
-    if (!music) return;
+    mutedRef.current = muted;
+  }, [muted]);
 
-    if (active) {
-      // Browsers block autoplay — start on first user gesture instead
-      const startMusic = () => {
-        if (startedRef.current) return;
-        startedRef.current = true;
-        music.play().catch(() => {});
-        document.removeEventListener('click', startMusic);
-        document.removeEventListener('keydown', startMusic);
-        document.removeEventListener('touchstart', startMusic);
-      };
-
-      // Try immediately (works if already had user interaction)
-      music.play().then(() => {
-        startedRef.current = true;
-      }).catch(() => {
-        // Fall back to next user gesture
-        document.addEventListener('click', startMusic);
-        document.addEventListener('keydown', startMusic);
-        document.addEventListener('touchstart', startMusic);
-      });
-
-      return () => {
-        document.removeEventListener('click', startMusic);
-        document.removeEventListener('keydown', startMusic);
-        document.removeEventListener('touchstart', startMusic);
-      };
-    } else {
-      music.pause();
-      music.currentTime = 0;
-      startedRef.current = false;
-    }
-  }, [active]);
-
-  // Callback fired by Fireworks each time a rocket launches
-  const playWhoosh = useCallback(() => {
-    const whoosh = whooshRef.current;
-    if (!whoosh) return;
-    // Clone the audio so overlapping launches each get their own whoosh
-    const clone = whoosh.cloneNode() as HTMLAudioElement;
-    clone.volume = whoosh.volume * (0.75 + Math.random() * 0.25); // slight random variance
-    clone.playbackRate = 0.9 + Math.random() * 0.25;              // subtle pitch shift
+  // Fire a single clone of src, cleaned up after playback
+  const fireClone = useCallback((src: HTMLAudioElement, vol: number, rate: number) => {
+    if (mutedRef.current) return;
+    const clone = src.cloneNode() as HTMLAudioElement;
+    clone.volume      = vol;
+    clone.playbackRate = rate;
     clone.play().catch(() => {});
-    // Clean up after playback ends
     clone.addEventListener('ended', () => clone.remove(), { once: true });
   }, []);
 
-  return { playWhoosh };
+  // Schedule the alternating sequence on unlock
+  const runSequence = useCallback(() => {
+    const total = 10 + Math.floor(Math.random() * 11); // 10–20 total plays
+    // Stagger each play by 1.2 s so they overlap in a wave
+    const GAP_MS = 1200;
+
+    for (let i = 0; i < total; i++) {
+      const isMusic = i % 2 === 0; // even → rocketmusic, odd → rocketwhoosh
+      const t = setTimeout(() => {
+        if (mutedRef.current) return;
+        const src = isMusic ? musicRef.current : whooshRef.current;
+        if (!src) return;
+        const vol  = isMusic
+          ? 0.38 + Math.random() * 0.14
+          : 0.70 + Math.random() * 0.25;
+        const rate = isMusic
+          ? 0.94 + Math.random() * 0.12
+          : 0.86 + Math.random() * 0.30;
+        fireClone(src, vol, rate);
+      }, i * GAP_MS);
+
+      timersRef.current.push(t);
+    }
+  }, [fireClone]);
+
+  const unlockAudio = useCallback(() => {
+    if (audioUnlocked) return;
+    setAudioUnlocked(true);
+    runSequence();
+  }, [audioUnlocked, runSequence]);
+
+  // Per-rocket whoosh fired by Fireworks canvas
+  const playWhoosh = useCallback(() => {
+    if (mutedRef.current) return;
+    const whoosh = whooshRef.current;
+    if (!whoosh) return;
+    fireClone(
+      whoosh,
+      0.60 + Math.random() * 0.35,
+      0.88 + Math.random() * 0.28,
+    );
+  }, [fireClone]);
+
+  const toggleMute = useCallback(() => setMuted((m) => !m), []);
+
+  return { audioUnlocked, muted, unlockAudio, playWhoosh, toggleMute };
 }
 
 // ---------------------------------------------------------------------------
@@ -96,8 +115,10 @@ export default function NewYearExperience() {
   const [phase, setPhase] = useState<Phase>('countdown');
   const [count, setCount] = useState(COUNTDOWN_FROM);
   const [mounted, setMounted] = useState(false);
+  const [showSoundHint, setShowSoundHint] = useState(true);
 
-  const { playWhoosh } = useRocketAudio(phase === 'celebrate');
+  const { audioUnlocked, muted, unlockAudio, playWhoosh, toggleMute } =
+    useRocketAudio();
 
   useEffect(() => {
     setMounted(true);
@@ -112,6 +133,18 @@ export default function NewYearExperience() {
     const t = window.setTimeout(() => setCount((c) => c - 1), 1000);
     return () => window.clearTimeout(t);
   }, [count, phase]);
+
+  // Hide the "tap for sound" hint after audio is unlocked
+  useEffect(() => {
+    if (audioUnlocked) {
+      const t = window.setTimeout(() => setShowSoundHint(false), 2000);
+      return () => window.clearTimeout(t);
+    }
+  }, [audioUnlocked]);
+
+  const handlePageClick = useCallback(() => {
+    if (phase === 'celebrate') unlockAudio();
+  }, [phase, unlockAudio]);
 
   if (!mounted) {
     return (
@@ -143,10 +176,38 @@ export default function NewYearExperience() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#05060f]">
+    <main
+      className="relative min-h-screen overflow-hidden bg-[#05060f]"
+      onClick={handlePageClick}
+    >
       <StarField />
       <Fireworks onRocketLaunch={playWhoosh} />
       <Confetti />
+
+      {/* Mute / unmute button — always visible */}
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          unlockAudio();
+          toggleMute();
+        }}
+        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm text-amber-200 backdrop-blur-sm transition hover:bg-white/20"
+        aria-label={muted ? 'Unmute' : 'Mute'}
+      >
+        {muted ? (
+          <VolumeX className="h-4 w-4" />
+        ) : (
+          <Volume2 className="h-4 w-4" />
+        )}
+        {muted ? 'Unmute' : 'Sound on'}
+      </button>
+
+      {/* "Tap for sound" hint — fades out after first interaction */}
+      {showSoundHint && !audioUnlocked && (
+        <div className="fixed bottom-20 right-6 z-50 animate-pulse rounded-full bg-amber-400/20 px-4 py-2 text-xs text-amber-300 backdrop-blur-sm">
+          🔊 Tap anywhere for sound
+        </div>
+      )}
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center px-6 py-20 text-center">
         <div className="glass-card animate-fade-up rounded-full px-6 py-2">
